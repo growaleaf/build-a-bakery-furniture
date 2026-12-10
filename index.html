@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build a Bakery Furniture Price Guide</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 960px; margin: 0 auto; padding: 16px; color: #222; }
+  h1 { font-size: 1.4rem; }
+  .disclosure { font-size: 0.85rem; color: #555; border: 1px solid #ccc; padding: 8px 12px; border-radius: 6px; margin-bottom: 16px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .controls input[type="text"] { flex: 1; min-width: 200px; padding: 6px; }
+  .controls select { padding: 6px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #ddd; padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { cursor: pointer; background: #f0f0f0; position: sticky; top: 0; }
+  th.sorted-asc::after { content: " ^"; }
+  th.sorted-desc::after { content: " v"; }
+  tr:nth-child(even) { background: #fafafa; }
+  .no-price { color: #999; font-style: italic; }
+  .count { font-size: 0.9rem; color: #555; margin-bottom: 8px; }
+  #cheapest-helper { margin-top: 20px; font-size: 0.9rem; }
+  .legendary { font-weight: bold; }
+  footer { margin-top: 24px; font-size: 0.8rem; color: #777; }
+</style>
+</head>
+<body>
+<h1>Build a Bakery Furniture Price Guide</h1>
+<div class="disclosure">
+  Single source; verify in game. Source: <a href="https://bloxodes.com/wiki/build-a-bakery/furniture" rel="nofollow noopener">bloxodes.com/wiki/build-a-bakery/furniture</a>, fetched 2026-12-10.
+  This is an unofficial fan tool, not affiliated with the game's developer.
+</div>
+
+<div class="controls">
+  <input type="text" id="search" placeholder="Search by name...">
+  <select id="sourceFilter">
+    <option value="">All sources</option>
+  </select>
+  <select id="rarityFilter">
+    <option value="">All rarities</option>
+  </select>
+</div>
+
+<div class="count" id="rowCount"></div>
+
+<table id="furnitureTable">
+  <thead>
+    <tr>
+      <th data-key="name">Name</th>
+      <th data-key="source">Source</th>
+      <th data-key="rarity">Rarity</th>
+      <th data-key="price">Price</th>
+      <th data-key="howToGet">How to Get It</th>
+    </tr>
+  </thead>
+  <tbody id="tableBody"></tbody>
+</table>
+
+<div id="cheapest-helper"></div>
+
+<footer>
+  84 furniture pieces listed. Prices shown in bakery cash as listed on the source page. A dash in the source for Price or Rarity is shown here as "not listed" and kept as null in the underlying data, never guessed.
+</footer>
+
+<script src="data.js"></script>
+<script>
+(function () {
+  var state = { sortKey: "price", sortDir: "asc", search: "", source: "", rarity: "" };
+
+  function uniqueValues(key) {
+    var seen = {};
+    var out = [];
+    FURNITURE.forEach(function (e) {
+      var v = e[key];
+      if (v && !seen[v]) {
+        seen[v] = true;
+        out.push(v);
+      }
+    });
+    return out;
+  }
+
+  function populateFilters() {
+    var sourceSel = document.getElementById("sourceFilter");
+    uniqueValues("source").forEach(function (v) {
+      var opt = document.createElement("option");
+      opt.value = v;
+      opt.textContent = v;
+      sourceSel.appendChild(opt);
+    });
+    var raritySel = document.getElementById("rarityFilter");
+    uniqueValues("rarity").forEach(function (v) {
+      var opt = document.createElement("option");
+      opt.value = v;
+      opt.textContent = v;
+      raritySel.appendChild(opt);
+    });
+  }
+
+  function getFiltered() {
+    var q = state.search.trim().toLowerCase();
+    return FURNITURE.filter(function (e) {
+      if (q && e.name.toLowerCase().indexOf(q) === -1) return false;
+      if (state.source && e.source !== state.source) return false;
+      if (state.rarity && e.rarity !== state.rarity) return false;
+      return true;
+    });
+  }
+
+  function cmp(a, b, key, dir) {
+    var av = a[key];
+    var bv = b[key];
+    if (key === "price") {
+      av = av === null || av === undefined ? Infinity : av;
+      bv = bv === null || bv === undefined ? Infinity : bv;
+    } else {
+      av = (av || "").toString().toLowerCase();
+      bv = (bv || "").toString().toLowerCase();
+    }
+    var result = av < bv ? -1 : av > bv ? 1 : 0;
+    return dir === "asc" ? result : -result;
+  }
+
+  function escapeHtml(s) {
+    if (s === null || s === undefined) return "";
+    return s
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function render() {
+    var rows = getFiltered().slice().sort(function (a, b) {
+      return cmp(a, b, state.sortKey, state.sortDir);
+    });
+    var body = document.getElementById("tableBody");
+    body.innerHTML = rows
+      .map(function (e) {
+        var priceCell =
+          e.price !== null && e.price !== undefined
+            ? "$" + e.price.toLocaleString()
+            : '<span class="no-price">not listed</span>';
+        var rarityCell = e.rarity
+          ? '<span class="legendary">' + escapeHtml(e.rarity) + "</span>"
+          : "";
+        var howCell = escapeHtml(e.howToGet || "");
+        if (e.truncated) howCell += ' <span title="source page truncates this line">[full text, source clamps display]</span>';
+        return (
+          "<tr>" +
+          "<td>" + escapeHtml(e.name) + "</td>" +
+          "<td>" + escapeHtml(e.source) + "</td>" +
+          "<td>" + rarityCell + "</td>" +
+          "<td>" + priceCell + "</td>" +
+          "<td>" + howCell + "</td>" +
+          "</tr>"
+        );
+      })
+      .join("");
+    document.getElementById("rowCount").textContent =
+      rows.length + " of " + FURNITURE.length + " furniture pieces";
+    updateSortHeaders();
+    renderCheapestHelper(rows);
+  }
+
+  function renderCheapestHelper(rows) {
+    var priced = rows.filter(function (e) {
+      return e.price !== null && e.price !== undefined;
+    });
+    var el = document.getElementById("cheapest-helper");
+    if (priced.length === 0) {
+      el.textContent = "";
+      return;
+    }
+    var cheapest = priced.reduce(function (min, e) {
+      return e.price < min.price ? e : min;
+    }, priced[0]);
+    el.textContent =
+      "Cheapest priced match in current view: " +
+      cheapest.name +
+      " at $" +
+      cheapest.price.toLocaleString() +
+      " (" +
+      cheapest.source +
+      ")";
+  }
+
+  function updateSortHeaders() {
+    var headers = document.querySelectorAll("#furnitureTable th");
+    headers.forEach(function (th) {
+      th.classList.remove("sorted-asc", "sorted-desc");
+      if (th.dataset.key === state.sortKey) {
+        th.classList.add(state.sortDir === "asc" ? "sorted-asc" : "sorted-desc");
+      }
+    });
+  }
+
+  document.querySelectorAll("#furnitureTable th").forEach(function (th) {
+    th.addEventListener("click", function () {
+      var key = th.dataset.key;
+      if (state.sortKey === key) {
+        state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+      } else {
+        state.sortKey = key;
+        state.sortDir = "asc";
+      }
+      render();
+    });
+  });
+
+  document.getElementById("search").addEventListener("input", function (e) {
+    state.search = e.target.value;
+    render();
+  });
+  document.getElementById("sourceFilter").addEventListener("change", function (e) {
+    state.source = e.target.value;
+    render();
+  });
+  document.getElementById("rarityFilter").addEventListener("change", function (e) {
+    state.rarity = e.target.value;
+    render();
+  });
+
+  populateFilters();
+  render();
+})();
+</script>
+</body>
+</html>
